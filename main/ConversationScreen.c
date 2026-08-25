@@ -165,8 +165,20 @@ static void open_conversation_screen(void)
     refresh_conversation(NULL);
     ESP_LOGI(TAG, "Conversation screen ready (GUI stack watermark=%u)",
              (unsigned)uxTaskGetStackHighWaterMark(NULL));
-    lv_scr_load_anim(ui_ConversationScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT,
-                     180, 0, false);
+
+    /*
+     * WakeNet remains armed while the conversation screen is idle.  If a wake
+     * word is detected there, loading the already-active screen with an
+     * animation leaves LVGL without a valid transition target and the panel
+     * becomes white.  The screen is already visible, so only start a
+     * transition when navigation is actually required.
+     */
+    if (lv_scr_act() != ui_ConversationScreen) {
+        lv_scr_load_anim(ui_ConversationScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT,
+                         180, 0, false);
+    } else {
+        ESP_LOGI(TAG, "Conversation screen is already active; skipping reload");
+    }
 }
 
 void conversation_screen_open_key(lv_event_t *event)
