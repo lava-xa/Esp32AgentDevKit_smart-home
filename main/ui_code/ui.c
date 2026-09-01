@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "HomeScreen.h"
 #include "ConversationScreen.h"
+#include "TimerScreen.h"
 
 lv_obj_t *ui_SplashScreen;
 lv_obj_t *ui_Screen1;
@@ -14,8 +15,22 @@ lv_obj_t *ui_DateLabel;
 lv_obj_t *ui_WifiStateLabel;
 lv_obj_t *ui_WifiCrossLabel;
 lv_obj_t *ui_SettingsButton;
+lv_obj_t *ui_TimerButton;
 lv_obj_t *ui_VoiceButton;
 lv_obj_t *ui_VoiceCaption;
+
+lv_obj_t *ui_TimerScreen;
+lv_obj_t *ui_TimerBackButton;
+lv_obj_t *ui_TimerStatusLabel;
+lv_obj_t *ui_TimerProgressArc;
+lv_obj_t *ui_TimerTimeLabel;
+lv_obj_t *ui_TimerPickerPanel;
+lv_obj_t *ui_TimerHoursRoller;
+lv_obj_t *ui_TimerMinutesRoller;
+lv_obj_t *ui_TimerSecondsRoller;
+lv_obj_t *ui_TimerStartButton;
+lv_obj_t *ui_TimerStartLabel;
+lv_obj_t *ui_TimerResetButton;
 
 lv_obj_t *ui_ConversationScreen;
 lv_obj_t *ui_ConversationBackButton;
@@ -91,6 +106,48 @@ void ui_event_VoiceButton(lv_event_t *event)
 {
     if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
         conversation_screen_open_key(event);
+    }
+}
+
+void ui_event_TimerButton(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
+        timer_screen_open_key(event);
+    }
+}
+
+void ui_event_TimerBackButton(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
+        timer_screen_back_key(event);
+    }
+}
+
+void ui_event_TimerStartButton(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
+        timer_screen_start_pause_key(event);
+    }
+}
+
+void ui_event_TimerResetButton(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
+        timer_screen_reset_key(event);
+    }
+}
+
+void ui_event_TimerRoller(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_VALUE_CHANGED) {
+        timer_screen_duration_changed(event);
+    }
+}
+
+void ui_event_TimerScreen(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_SCREEN_LOADED) {
+        timer_screen_loaded(event);
     }
 }
 

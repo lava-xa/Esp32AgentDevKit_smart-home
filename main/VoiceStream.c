@@ -11,6 +11,7 @@
 #include "AudioPipeline.h"
 #include "DeviceSettings.h"
 #include "ServiceDiscovery.h"
+#include "TimerScreen.h"
 #include "WakeWord.h"
 #include "WifiConfig.h"
 #include "esp_heap_caps.h"
@@ -551,6 +552,14 @@ esp_err_t voice_stream_start_recording(void)
         if (s_text_mutex == NULL) {
             return ESP_ERR_NO_MEM;
         }
+    }
+
+    if (timer_screen_alarm_is_active()) {
+        clear_conversation();
+        set_text(s_assistant_text,
+                 "The timer alarm is playing. Please try again shortly.");
+        set_state(VOICE_STREAM_STATE_AUDIO_ERROR);
+        return ESP_ERR_INVALID_STATE;
     }
 
     portENTER_CRITICAL(&s_state_lock);

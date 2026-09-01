@@ -7,6 +7,7 @@
 #include "AudioPipeline.h"
 #include "ConversationScreen.h"
 #include "HomeScreen.h"
+#include "TimerScreen.h"
 #include "audio_element.h"
 #include "audio_pipeline.h"
 #include "board.h"
@@ -29,6 +30,9 @@
 #define WAKE_PROMPT_FRAME_BYTES 160
 #define WAKE_PROMPT_BYTES_PER_SECOND 8000
 #define WAKE_PROMPT_DRAIN_MARGIN_MS 2000
+#define TIMER_COMMAND_MIN_MINUTES 1
+#define TIMER_COMMAND_MAX_MINUTES 60
+#define LOCAL_COMMAND_HOME_ASSISTANT 100
 
 #define WAKE_EVENT_SUSPEND_REQUEST BIT0
 #define WAKE_EVENT_PAUSED BIT1
@@ -36,6 +40,7 @@
 #define WAKE_EVENT_READY BIT3
 #define WAKE_EVENT_FAILED BIT4
 #define WAKE_EVENT_RESUME BIT5
+#define WAKE_EVENT_TIMER_COMMAND BIT6
 
 static const char *TAG = "WAKE_WORD";
 
@@ -55,8 +60,10 @@ static EventGroupHandle_t s_events;
 static SemaphoreHandle_t s_capture_mutex;
 static int32_t *s_i2s_samples;
 static portMUX_TYPE s_start_lock = portMUX_INITIALIZER_UNLOCKED;
+static portMUX_TYPE s_command_lock = portMUX_INITIALIZER_UNLOCKED;
 static bool s_started;
 static volatile bool s_shutting_down;
+static uint32_t s_pending_timer_minutes;
 
 extern const uint8_t wake_prompt_start[]
     asm("_binary_wake_prompt_g711a_start");
@@ -219,18 +226,38 @@ static int wake_audio_read(void *buffer, int buffer_size, void *user_ctx,
     return converted_bytes;
 }
 
-static esp_err_t wake_result_monitor(recorder_sr_result_t *result,
-                                     void *user_ctx)
+static esp_err_t local_command_monitor(recorder_sr_result_t *result,
+                                       void *user_ctx)
 {
     (void)user_ctx;
-    if (result != NULL && result->type == SR_RESULT_WAKEUP &&
-        s_events != NULL) {
-        ESP_LOGI(TAG, "Detected 'Hi Lexin' (word=%d, model=%d, volume=%.1f dB)",
-                 result->info.wakeup_info.wake_word_index,
-                 result->info.wakeup_info.wakenet_model_index,
-                 result->info.wakeup_info.data_volume);
-        xEventGroupSetBits(s_events, WAKE_EVENT_TRIGGERED);
+    if (result == NULL || s_events == NULL) {
+        return ESP_OK;
     }
+
+    if (result->type == LOCAL_COMMAND_HOME_ASSISTANT) {
+        ESP_LOGI(TAG,
+                 "Recognized local Home Assistant command, phrase=%d, "
+                 "probability=%.3f, text=%s",
+                 result->info.mn_info.phrase_id, result->info.mn_info.prob,
+                 result->info.mn_info.str);
+        xEventGroupSetBits(s_events, WAKE_EVENT_TRIGGERED);
+        return ESP_OK;
+    }
+    if (result->type < TIMER_COMMAND_MIN_MINUTES ||
+        result->type > TIMER_COMMAND_MAX_MINUTES) {
+        return ESP_OK;
+    }
+
+    uint32_t minutes = (uint32_t)result->type;
+    portENTER_CRITICAL(&s_command_lock);
+    s_pending_timer_minutes = minutes;
+    portEXIT_CRITICAL(&s_command_lock);
+    ESP_LOGI(TAG,
+             "Recognized local timer command: %u minute(s), phrase=%d, "
+             "probability=%.3f, text=%s",
+             (unsigned)minutes, result->info.mn_info.phrase_id,
+             result->info.mn_info.prob, result->info.mn_info.str);
+    xEventGroupSetBits(s_events, WAKE_EVENT_TIMER_COMMAND);
     return ESP_OK;
 }
 
@@ -304,17 +331,16 @@ static void wake_manager_task(void *argument)
 {
     (void)argument;
     recorder_sr_cfg_t config = DEFAULT_RECORDER_SR_CFG();
-    config.multinet_init = false;
-    config.wn_wakeword = "wn9_hilexin";
+    config.multinet_init = true;
+    config.mn_language = ESP_MN_CHINESE;
     config.input_order[0] = DAT_CH_0;
     config.input_order[1] = DAT_CH_IDLE;
     config.input_order[2] = DAT_CH_IDLE;
     config.input_order[3] = DAT_CH_IDLE;
     config.afe_cfg.aec_init = false;
     config.afe_cfg.se_init = true;
-    config.afe_cfg.vad_init = false;
-    config.afe_cfg.wakenet_init = true;
-    config.afe_cfg.wakenet_mode = DET_MODE_90;
+    config.afe_cfg.vad_init = true;
+    config.afe_cfg.wakenet_init = false;
     config.afe_cfg.afe_mode = SR_MODE_LOW_COST;
     config.afe_cfg.memory_alloc_mode = AFE_MEMORY_ALLOC_MORE_PSRAM;
     config.afe_cfg.pcm_config.total_ch_num = 1;
@@ -337,7 +363,7 @@ static void wake_manager_task(void *argument)
     }
     if (s_sr_iface->base.set_read_cb(s_sr_handle, wake_audio_read, NULL) !=
             ESP_OK ||
-        s_sr_iface->set_afe_monitor(s_sr_handle, wake_result_monitor, NULL) !=
+        s_sr_iface->set_mn_monitor(s_sr_handle, local_command_monitor, NULL) !=
             ESP_OK) {
         ESP_LOGE(TAG, "Unable to configure ESP-SR callbacks");
         goto failed;
@@ -358,11 +384,18 @@ static void wake_manager_task(void *argument)
     }
 
     xEventGroupSetBits(s_events, WAKE_EVENT_READY);
-    ESP_LOGI(TAG, "WakeNet9 ready at 16 kHz; say 'Hi Lexin'");
+    ESP_LOGI(TAG,
+             "MultiNet7 direct commands ready at 16 kHz; say 'Hi Lexin' "
+             "for Home Assistant, or directly set a 1-60 minute timer");
 
     while (true) {
         EventBits_t bits = xEventGroupGetBits(s_events);
         if ((bits & WAKE_EVENT_SUSPEND_REQUEST) != 0) {
+            portENTER_CRITICAL(&s_command_lock);
+            s_pending_timer_minutes = 0;
+            portEXIT_CRITICAL(&s_command_lock);
+            xEventGroupClearBits(
+                s_events, WAKE_EVENT_TRIGGERED | WAKE_EVENT_TIMER_COMMAND);
             suspend_listener();
             wait_for_resume();
             if (resume_listener() != ESP_OK) {
@@ -374,37 +407,64 @@ static void wake_manager_task(void *argument)
 
         bits = xEventGroupWaitBits(
             s_events,
-            WAKE_EVENT_SUSPEND_REQUEST | WAKE_EVENT_TRIGGERED,
+            WAKE_EVENT_SUSPEND_REQUEST | WAKE_EVENT_TRIGGERED |
+                WAKE_EVENT_TIMER_COMMAND,
             pdFALSE, pdFALSE, portMAX_DELAY);
         if ((bits & WAKE_EVENT_SUSPEND_REQUEST) != 0) {
             continue;
         }
-        if ((bits & WAKE_EVENT_TRIGGERED) == 0) {
+        if ((bits & WAKE_EVENT_TRIGGERED) != 0) {
+            xEventGroupClearBits(
+                s_events, WAKE_EVENT_TRIGGERED | WAKE_EVENT_TIMER_COMMAND);
+            suspend_listener();
+            home_screen_wake_display();
+            play_wake_prompt();
+
+            /* Keep local recognition paused while the voice turn owns I2S0. */
+            xEventGroupSetBits(
+                s_events, WAKE_EVENT_SUSPEND_REQUEST | WAKE_EVENT_PAUSED);
+            esp_err_t voice_result =
+                conversation_screen_open_and_start_recording();
+            if (voice_result != ESP_OK) {
+                wake_word_resume();
+            }
+            wait_for_resume();
+
+            xEventGroupClearBits(
+                s_events, WAKE_EVENT_TRIGGERED | WAKE_EVENT_TIMER_COMMAND);
+            if (resume_listener() != ESP_OK) {
+                ESP_LOGE(TAG, "Unable to rearm local speech recognition");
+                goto failed;
+            }
+            ESP_LOGI(TAG, "MultiNet7 direct commands rearmed");
             continue;
         }
 
-        xEventGroupClearBits(s_events, WAKE_EVENT_TRIGGERED);
-        suspend_listener();
-        home_screen_wake_display();
-        play_wake_prompt();
-
-        /* Keep WakeNet paused while the automatically started voice turn owns I2S0. */
-        xEventGroupSetBits(s_events,
-                           WAKE_EVENT_SUSPEND_REQUEST | WAKE_EVENT_PAUSED);
-        esp_err_t voice_result =
-            conversation_screen_open_and_start_recording();
-        if (voice_result != ESP_OK) {
-            wake_word_resume();
+        if ((bits & WAKE_EVENT_TIMER_COMMAND) == 0) {
+            continue;
         }
-        wait_for_resume();
 
-        /* Discard any already-fetched duplicate result before rearming WakeNet. */
-        xEventGroupClearBits(s_events, WAKE_EVENT_TRIGGERED);
+        uint32_t minutes;
+        portENTER_CRITICAL(&s_command_lock);
+        minutes = s_pending_timer_minutes;
+        s_pending_timer_minutes = 0;
+        portEXIT_CRITICAL(&s_command_lock);
+        xEventGroupClearBits(
+            s_events, WAKE_EVENT_TRIGGERED | WAKE_EVENT_TIMER_COMMAND);
+
+        suspend_listener();
+        esp_err_t timer_result = timer_screen_start_minutes(minutes);
+        if (timer_result == ESP_OK) {
+            play_wake_prompt();
+        } else {
+            ESP_LOGE(TAG, "Unable to start voice timer: %s",
+                     esp_err_to_name(timer_result));
+        }
         if (resume_listener() != ESP_OK) {
-            ESP_LOGE(TAG, "Unable to rearm wake-word capture");
+            ESP_LOGE(TAG, "Unable to rearm local speech recognition");
             goto failed;
         }
-        ESP_LOGI(TAG, "WakeNet9 rearmed");
+        ESP_LOGI(TAG, "MultiNet7 direct commands rearmed");
     }
 
 failed:
@@ -421,7 +481,8 @@ failed:
         heap_caps_free(s_i2s_samples);
         s_i2s_samples = NULL;
     }
-    xEventGroupClearBits(s_events, WAKE_EVENT_READY | WAKE_EVENT_PAUSED);
+    xEventGroupClearBits(s_events, WAKE_EVENT_READY | WAKE_EVENT_PAUSED |
+                                       WAKE_EVENT_TIMER_COMMAND);
     xEventGroupSetBits(s_events, WAKE_EVENT_FAILED);
     vTaskDelete(NULL);
 }

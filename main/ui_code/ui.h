@@ -24,12 +24,34 @@ extern lv_obj_t *ui_DateLabel;
 extern lv_obj_t *ui_WifiStateLabel;
 extern lv_obj_t *ui_WifiCrossLabel;
 extern lv_obj_t *ui_SettingsButton;
+extern lv_obj_t *ui_TimerButton;
 extern lv_obj_t *ui_VoiceButton;
 extern lv_obj_t *ui_VoiceCaption;
 
 void ui_event_SettingsButton(lv_event_t *event);
 void ui_event_Screen1(lv_event_t *event);
+void ui_event_TimerButton(lv_event_t *event);
 void ui_event_VoiceButton(lv_event_t *event);
+
+void ui_Timer_screen_init(void);
+extern lv_obj_t *ui_TimerScreen;
+extern lv_obj_t *ui_TimerBackButton;
+extern lv_obj_t *ui_TimerStatusLabel;
+extern lv_obj_t *ui_TimerProgressArc;
+extern lv_obj_t *ui_TimerTimeLabel;
+extern lv_obj_t *ui_TimerPickerPanel;
+extern lv_obj_t *ui_TimerHoursRoller;
+extern lv_obj_t *ui_TimerMinutesRoller;
+extern lv_obj_t *ui_TimerSecondsRoller;
+extern lv_obj_t *ui_TimerStartButton;
+extern lv_obj_t *ui_TimerStartLabel;
+extern lv_obj_t *ui_TimerResetButton;
+
+void ui_event_TimerBackButton(lv_event_t *event);
+void ui_event_TimerStartButton(lv_event_t *event);
+void ui_event_TimerResetButton(lv_event_t *event);
+void ui_event_TimerRoller(lv_event_t *event);
+void ui_event_TimerScreen(lv_event_t *event);
 
 void ui_Conversation_screen_init(void);
 extern lv_obj_t *ui_ConversationScreen;

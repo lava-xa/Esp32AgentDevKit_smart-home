@@ -3,6 +3,22 @@
 #define HOME_BG_COLOR 0xDDF4FF
 #define HOME_TEXT_COLOR 0x174A68
 
+static lv_point_t s_timer_minute_hand[] = {{13, 13}, {13, 5}};
+static lv_point_t s_timer_hour_hand[] = {{13, 13}, {20, 13}};
+
+static void style_home_round_button(lv_obj_t *button)
+{
+    lv_obj_set_size(button, 52, 52);
+    lv_obj_set_style_radius(button, 26, 0);
+    lv_obj_set_style_bg_color(button, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_bg_opa(button, LV_OPA_70, 0);
+    lv_obj_set_style_shadow_width(button, 12, 0);
+    lv_obj_set_style_shadow_opa(button, LV_OPA_20, 0);
+    lv_obj_set_style_shadow_color(button, lv_color_hex(0x4B98C4), 0);
+    lv_obj_set_style_border_width(button, 0, 0);
+    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
+}
+
 void ui_Screen1_screen_init(void)
 {
     ui_Screen1 = lv_obj_create(NULL);
@@ -19,15 +35,8 @@ void ui_Screen1_screen_init(void)
     ui_Label2 = NULL;
 
     ui_Button1 = lv_btn_create(ui_Screen1);
-    lv_obj_set_size(ui_Button1, 52, 52);
     lv_obj_align(ui_Button1, LV_ALIGN_TOP_LEFT, 14, 14);
-    lv_obj_set_style_radius(ui_Button1, 26, 0);
-    lv_obj_set_style_bg_color(ui_Button1, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_style_bg_opa(ui_Button1, LV_OPA_70, 0);
-    lv_obj_set_style_shadow_width(ui_Button1, 12, 0);
-    lv_obj_set_style_shadow_opa(ui_Button1, LV_OPA_20, 0);
-    lv_obj_set_style_shadow_color(ui_Button1, lv_color_hex(0x4B98C4), 0);
-    lv_obj_clear_flag(ui_Button1, LV_OBJ_FLAG_SCROLLABLE);
+    style_home_round_button(ui_Button1);
     lv_obj_clear_flag(ui_Button1, LV_OBJ_FLAG_CLICKABLE);
 
     ui_Label1 = lv_label_create(ui_Button1);
@@ -44,16 +53,38 @@ void ui_Screen1_screen_init(void)
 
     ui_WifiStateLabel = NULL;
 
+    ui_TimerButton = lv_btn_create(ui_Screen1);
+    lv_obj_align(ui_TimerButton, LV_ALIGN_TOP_MID, 0, 14);
+    style_home_round_button(ui_TimerButton);
+
+    lv_obj_t *timer_face = lv_obj_create(ui_TimerButton);
+    lv_obj_set_size(timer_face, 28, 28);
+    lv_obj_center(timer_face);
+    lv_obj_set_style_radius(timer_face, 14, 0);
+    lv_obj_set_style_bg_opa(timer_face, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(timer_face, 2, 0);
+    lv_obj_set_style_border_color(timer_face, lv_color_hex(HOME_TEXT_COLOR), 0);
+    lv_obj_set_style_pad_all(timer_face, 0, 0);
+    lv_obj_clear_flag(timer_face,
+                      LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t *minute_hand = lv_line_create(timer_face);
+    lv_line_set_points(minute_hand, s_timer_minute_hand, 2);
+    lv_obj_set_style_line_width(minute_hand, 2, 0);
+    lv_obj_set_style_line_rounded(minute_hand, true, 0);
+    lv_obj_set_style_line_color(minute_hand, lv_color_hex(HOME_TEXT_COLOR), 0);
+    lv_obj_clear_flag(minute_hand, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t *hour_hand = lv_line_create(timer_face);
+    lv_line_set_points(hour_hand, s_timer_hour_hand, 2);
+    lv_obj_set_style_line_width(hour_hand, 2, 0);
+    lv_obj_set_style_line_rounded(hour_hand, true, 0);
+    lv_obj_set_style_line_color(hour_hand, lv_color_hex(HOME_TEXT_COLOR), 0);
+    lv_obj_clear_flag(hour_hand, LV_OBJ_FLAG_CLICKABLE);
+
     ui_SettingsButton = lv_btn_create(ui_Screen1);
-    lv_obj_set_size(ui_SettingsButton, 52, 52);
     lv_obj_align(ui_SettingsButton, LV_ALIGN_TOP_RIGHT, -14, 14);
-    lv_obj_set_style_radius(ui_SettingsButton, 26, 0);
-    lv_obj_set_style_bg_color(ui_SettingsButton, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_style_bg_opa(ui_SettingsButton, LV_OPA_70, 0);
-    lv_obj_set_style_shadow_width(ui_SettingsButton, 12, 0);
-    lv_obj_set_style_shadow_opa(ui_SettingsButton, LV_OPA_20, 0);
-    lv_obj_set_style_shadow_color(ui_SettingsButton, lv_color_hex(0x4B98C4), 0);
-    lv_obj_clear_flag(ui_SettingsButton, LV_OBJ_FLAG_SCROLLABLE);
+    style_home_round_button(ui_SettingsButton);
 
     lv_obj_t *settings_icon = lv_label_create(ui_SettingsButton);
     lv_label_set_text(settings_icon, LV_SYMBOL_SETTINGS);
@@ -86,7 +117,7 @@ void ui_Screen1_screen_init(void)
 
     ui_VoiceButton = lv_btn_create(ui_Screen1);
     lv_obj_set_size(ui_VoiceButton, 60, 60);
-    lv_obj_align(ui_VoiceButton, LV_ALIGN_BOTTOM_MID, 0, -34);
+    lv_obj_align(ui_VoiceButton, LV_ALIGN_BOTTOM_MID, 0, -22);
     lv_obj_set_style_radius(ui_VoiceButton, 30, 0);
     lv_obj_set_style_bg_color(ui_VoiceButton, lv_color_hex(0x6B57C8), 0);
     lv_obj_set_style_bg_opa(ui_VoiceButton, LV_OPA_COVER, 0);
@@ -127,15 +158,10 @@ void ui_Screen1_screen_init(void)
     lv_obj_clear_flag(voice_base, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(voice_base, LV_OBJ_FLAG_CLICKABLE);
 
-    ui_VoiceCaption = lv_label_create(ui_Screen1);
-    lv_label_set_text(ui_VoiceCaption, "Home Assistant");
-    lv_obj_set_width(ui_VoiceCaption, 110);
-    lv_obj_set_style_text_align(ui_VoiceCaption, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(ui_VoiceCaption, &ui_font_Medium, 0);
-    lv_obj_set_style_text_color(ui_VoiceCaption, lv_color_hex(HOME_TEXT_COLOR), 0);
-    lv_obj_align(ui_VoiceCaption, LV_ALIGN_BOTTOM_MID, 0, -8);
+    ui_VoiceCaption = NULL;
 
     lv_obj_add_event_cb(ui_Screen1, ui_event_Screen1, LV_EVENT_SCREEN_LOAD_START, NULL);
     lv_obj_add_event_cb(ui_SettingsButton, ui_event_SettingsButton, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_TimerButton, ui_event_TimerButton, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_VoiceButton, ui_event_VoiceButton, LV_EVENT_ALL, NULL);
 }
